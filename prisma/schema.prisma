@@ -1,0 +1,396 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id                 String   @id @default(cuid())
+  googleSub          String   @unique
+  email              String
+  handle             String   @unique
+  name               String
+  avatar             String?
+  publicSiteEnabled  Boolean  @default(true)
+  approveFollowers   Boolean  @default(false)
+  discoverable       Boolean  @default(false)
+  ownerOnlyMode      Boolean  @default(false)
+  showStatsOnProfile Boolean  @default(true)
+  showFollowerCounts Boolean  @default(false)
+  defaultDiaryPrivacy String  @default("private")
+  defaultGalleryPrivacy String @default("public")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  books            Book[]
+  entries          Entry[]
+  diaryGroups      DiaryGroup[]
+  places           Place[]
+  visits           Visit[]
+  media            Media[]
+  albums           Album[]
+  shares           Share[]
+  vaults           Vault[]
+  credentials      Credential[]
+  audienceGroups   AudienceGroup[]
+  audienceMemberships AudienceMember[]
+  
+  following        Follow[] @relation("FollowerRelation")
+  followers        Follow[] @relation("FolloweeRelation")
+  blockedUsers     Block[]  @relation("BlockerRelation")
+  blockedBy        Block[]  @relation("BlockedRelation")
+  notifications    Notification[] @relation("RecipientRelation")
+  actorNotifications Notification[] @relation("ActorRelation")
+  notificationSettings NotificationSettings?
+}
+
+model Book {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title      String
+  coverStyle String   @default("leather") // leather, floral, minimal, plain
+  order      Int      @default(0)
+  privacy    String   @default("private") // private, public, groups
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  entries    Entry[]
+}
+
+model Entry {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId       String?
+  book         Book?     @relation(fields: [bookId], references: [id], onDelete: SetNull)
+  date         String    // YYYY-MM-DD
+  title        String?
+  body         String    // rich text / encrypted if private
+  pageType     String    @default("ruled") // ruled, dotted, grid, postcard, kraft, letter, sticky, bujo, vintage, blank
+  paper        String    @default("cream")
+  font         String    @default("caveat")
+  mood         String?   // joyful, calm, low, custom
+  weather      String?   // sunny, rainy, cloudy, etc.
+  temperature  String?   // 29°C
+  tags         String    @default("[]") // JSON string of tags
+  privacy      String    @default("private") // private, public, groups
+  pageLayout   String    @default("{}") // JSON positions of media/stickers per page type
+  isDraft      Boolean   @default(false)
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  entryMedia   EntryMedia[]
+  entryGroups  EntryGroup[]
+  visitLinks   EntryVisitLink[]
+}
+
+model EntryMedia {
+  id               String   @id @default(cuid())
+  entryId          String
+  entry            Entry    @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  mediaId          String
+  media            Media    @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  x                Float    @default(50)
+  y                Float    @default(50)
+  w                Float    @default(200)
+  h                Float    @default(250)
+  rotation         Float    @default(0)
+  zIndex           Int      @default(1)
+  locked           Boolean  @default(false)
+  placedOnPage     Boolean  @default(true)
+  pageTypeLayouts  String   @default("{}") // JSON
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model DiaryGroup {
+  id        String       @id @default(cuid())
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  colour    String       @default("#cfe3b5")
+  icon      String       @default("bookmark")
+  cover     String?
+  privacy   String       @default("private")
+  order     Int          @default(0)
+  deletedAt DateTime?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  entries   EntryGroup[]
+}
+
+model EntryGroup {
+  id        String     @id @default(cuid())
+  entryId   String
+  entry     Entry      @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  groupId   String
+  group     DiaryGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+
+  @@unique([entryId, groupId])
+}
+
+model Place {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parentId  String?
+  parent    Place?    @relation("PlaceTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children  Place[]   @relation("PlaceTree")
+  name      String
+  level     String    // continent, country, city, spot
+  lat       Float?
+  lng       Float?
+  privacy   String    @default("public")
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  visits     Visit[]
+  visitLinks EntryVisitLink[]
+}
+
+model Visit {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  placeId      String
+  place        Place     @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  name         String    // e.g. "Dec 2025 visit"
+  startDate    String    // YYYY-MM-DD
+  endDate      String?   // YYYY-MM-DD
+  coverMediaId String?
+  privacy      String    @default("public")
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  media      Media[]
+  visitLinks EntryVisitLink[]
+}
+
+model Media {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  visitId       String?
+  visit         Visit?    @relation(fields: [visitId], references: [id], onDelete: SetNull)
+  kind          String    @default("photo") // photo, video
+  storageKey    String    // URL or relative path
+  thumbKey      String?
+  posterKey     String?
+  width         Int       @default(800)
+  height        Int       @default(600)
+  duration      Float?
+  takenAt       String?
+  title         String
+  note          String?
+  placeName     String?   // e.g. "GOA"
+  polaroidStyle String    @default("classic") // classic, cream, black, instax, film
+  privacy       String    @default("public") // private, public, groups
+  favourite     Boolean   @default(false)
+  deletedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  entryMedia    EntryMedia[]
+  albumItems    AlbumItem[]
+}
+
+model Album {
+  id           String      @id @default(cuid())
+  userId       String
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String
+  description  String?
+  coverMediaId String?
+  privacy      String      @default("public")
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  items        AlbumItem[]
+}
+
+model AlbumItem {
+  id        String   @id @default(cuid())
+  albumId   String
+  album     Album    @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  mediaId   String
+  media     Media    @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@unique([albumId, mediaId])
+}
+
+model EntryVisitLink {
+  id        String   @id @default(cuid())
+  entryId   String
+  entry     Entry    @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  visitId   String?
+  visit     Visit?   @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  placeId   String?
+  place     Place?   @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([entryId, visitId, placeId])
+}
+
+model Share {
+  id                   String    @id @default(cuid())
+  userId               String
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scope                String    // group, entry, place, album, media
+  targetId             String
+  access               String    @default("link") // link, passkey
+  passkeyHash          String?
+  expiresAt            DateTime?
+  maxViews             Int?
+  viewCount            Int       @default(0)
+  allowDownload        Boolean   @default(false)
+  showNotes            Boolean   @default(true)
+  includeLinkedEntries Boolean   @default(false)
+  includeFutureItems   Boolean   @default(true)
+  revokedAt            DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+}
+
+model Vault {
+  id                 String       @id @default(cuid())
+  userId             String
+  user               User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind               String       // diary, gallery
+  wrappedDataKey     String
+  recoveryWrappedKey String
+  autoLockMinutes    Int          @default(15)
+  failedAttempts     Int          @default(0)
+  lockedUntil        DateTime?
+  pinSalt            String?
+  pinHash            String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  credentials        Credential[]
+
+  @@unique([userId, kind])
+}
+
+model Credential {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vaultId      String
+  vault        Vault    @relation(fields: [vaultId], references: [id], onDelete: Cascade)
+  credentialId String   @unique
+  publicKey    String
+  counter      Int      @default(0)
+  deviceType   String   @default("platform")
+  createdAt    DateTime @default(now())
+}
+
+model Follow {
+  id          String    @id @default(cuid())
+  followerId  String
+  follower    User      @relation("FollowerRelation", fields: [followerId], references: [id], onDelete: Cascade)
+  followeeId  String
+  followee    User      @relation("FolloweeRelation", fields: [followeeId], references: [id], onDelete: Cascade)
+  status      String    @default("active") // pending, active
+  mutedAt     DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([followerId, followeeId])
+}
+
+model Block {
+  id         String   @id @default(cuid())
+  blockerId  String
+  blocker    User     @relation("BlockerRelation", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId  String
+  blocked    User     @relation("BlockedRelation", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+}
+
+model AudienceGroup {
+  id        String           @id @default(cuid())
+  ownerId   String
+  owner     User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name      String
+  colour    String           @default("#cfe3b5")
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  members   AudienceMember[]
+  audiences ItemAudience[]
+}
+
+model AudienceMember {
+  id        String        @id @default(cuid())
+  groupId   String
+  group     AudienceGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@unique([groupId, userId])
+}
+
+model ItemVisibility {
+  id        String   @id @default(cuid())
+  itemType  String   // entry, book, diary_group, media, album, place, visit
+  itemId    String
+  level     String   @default("public") // private, public, groups
+  createdAt DateTime @default(now())
+
+  @@unique([itemType, itemId])
+}
+
+model ItemAudience {
+  id        String        @id @default(cuid())
+  itemType  String        // entry, book, diary_group, media, album, place, visit
+  itemId    String
+  groupId   String
+  group     AudienceGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@unique([itemType, itemId, groupId])
+}
+
+model Notification {
+  id          String    @id @default(cuid())
+  recipientId String
+  recipient   User      @relation("RecipientRelation", fields: [recipientId], references: [id], onDelete: Cascade)
+  actorId     String
+  actor       User      @relation("ActorRelation", fields: [actorId], references: [id], onDelete: Cascade)
+  type        String    // post, follow_request, follow_accept
+  itemType    String?   // entry, trip, media
+  itemId      String?
+  batchKey    String?
+  count       Int       @default(1)
+  title       String
+  body        String
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+model NotificationSettings {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notifyPosts        Boolean  @default(true)
+  quietHoursEnabled  Boolean  @default(false)
+  quietHoursStart    String?  // HH:MM
+  quietHoursEnd      String?  // HH:MM
+  emailDigest        Boolean  @default(false)
+  pushEnabled        Boolean  @default(false)
+}
+
